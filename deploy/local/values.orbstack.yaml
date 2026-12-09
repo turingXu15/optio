@@ -1,0 +1,42 @@
+# OrbStack 本机覆盖配置，叠加在 helm/optio/values.local.yaml 之后：
+#
+#   helm upgrade --install optio helm/optio -n optio \
+#     -f helm/optio/values.local.yaml -f deploy/local/values.orbstack.yaml ...
+#
+# 一般不直接用 helm，走 deploy/local/redeploy.sh。
+# 目标：OrbStack 内存上限 8GB，同时只跑 1 个智能体任务。
+
+# 全局并发（OPTIO_MAX_CONCURRENT，默认 5）。chart 不渲染 api.env 里的其他变量，
+# 只能从 Secret 注入；redeploy.sh 会在安装前创建 optio-local-tuning 这个 Secret。
+# 每个仓库的 maxConcurrentTasks / maxPodInstances / maxAgentsPerPod 是仓库设置，
+# 在 Web UI 的 Repos 里改（建议 1 / 1 / 1）。
+existingSecrets:
+  OPTIO_MAX_CONCURRENT:
+    name: optio-local-tuning
+    key: OPTIO_MAX_CONCURRENT
+
+# 命名空间级兜底：防止智能体失控吃光 OrbStack 的 8GB。
+# 常驻组件 limits 合计约 2.3Gi（api 1Gi、web 512Mi、postgres 512Mi、redis 256Mi），
+# 一个智能体 Pod 默认上限 4Gi；limits 可以超卖，requests 才是真正占用的。
+resourceQuota:
+  enabled: true
+  hard:
+    requests.cpu: "6"
+    requests.memory: 6Gi
+    limits.cpu: "12"
+    limits.memory: 12Gi
+    pods: "15"
+    persistentvolumeclaims: "10"
+  limitRange:
+    enabled: true
+    defaultRequest:
+      cpu: 250m
+      memory: 512Mi
+    default:
+      cpu: "2"
+      memory: 4Gi
+
+# 仓库 Pod 的家目录 PVC，默认 10Gi；local-path 按实际用量占盘，保持默认即可。
+agent:
+  pvc:
+    size: 10Gi
