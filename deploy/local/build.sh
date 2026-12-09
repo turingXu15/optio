@@ -60,15 +60,35 @@ build_app() {
     --build-arg NODE_SLIM_IMAGE="$NODE_SLIM_TAG" .
 }
 
+# 返回 0：有 arm64；1：确认没有 arm64；2：查询失败（网络问题）。
+# 经代理时 docker manifest inspect 偶尔返回 EOF，不能把查询失败当成“没有 arm64”，
+# 否则会误走约 4GB 的本地构建。
 has_arm64() {
-  docker manifest inspect "$1" 2>/dev/null | grep -q '"architecture": *"arm64"'
+  local out n
+  for ((n = 1; n <= RETRIES; n++)); do
+    if out="$(docker manifest inspect "$1" 2>/dev/null)"; then
+      grep -q '"architecture": *"arm64"' <<<"$out"
+      return
+    fi
+    log "查询 $1 的清单失败（第 ${n} 次），5 秒后重试"
+    sleep 5
+  done
+  return 2
 }
 
 prepare_agents() {
-  local preset remote
+  local preset remote rc
   for preset in $AGENT_PRESETS; do
     remote="${GHCR_PREFIX}${preset}:latest"
-    if [[ -z "${FORCE_LOCAL_AGENTS:-}" ]] && has_arm64 "$remote"; then
+    rc=1
+    if [[ -z "${FORCE_LOCAL_AGENTS:-}" ]]; then
+      rc=0
+      has_arm64 "$remote" || rc=$?
+      if (( rc == 2 )); then
+        die "查不到 ${remote} 的清单（网络问题）。稍后重试，或设 FORCE_LOCAL_AGENTS=1 强制本地构建"
+      fi
+    fi
+    if (( rc == 0 )); then
       log "拉取 ${remote}（有 arm64）"
       retry docker pull --platform linux/arm64 "$remote"
       docker tag "$remote" "optio-${preset}:latest"
