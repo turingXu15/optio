@@ -40,3 +40,15 @@ resourceQuota:
 agent:
   pvc:
     size: 10Gi
+
+# 出站防护白名单。本机 Clash Verge 开了 TUN + fake-ip（198.18.0.1/16），外部域名在集群里
+# 解析出来是保留段 198.18.x.x，会被 SSRF 防护拦截（agent 模型列表拉取失败，下拉框只剩基线）。
+# 只放行 Claude 相关域名，不放行整个 198.18.0.0/15：
+#   - 流量仍按域名走 Clash 规则（anthropic.com / claude.ai → Claude住宅出口），不绕开你配置的线路；
+#   - 域名白名单保留防护，别的域名解析到保留段仍会被拦。
+# Jira（*.atlassian.net）已放行；接公司 GitLab 时再把它的域名加进来。
+outbound:
+  allowedHosts:
+    - api.anthropic.com
+    - console.anthropic.com
+    - "*.atlassian.net"
