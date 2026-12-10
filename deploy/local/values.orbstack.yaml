@@ -46,8 +46,9 @@ agent:
 # 只放行 Claude 相关域名，不放行整个 198.18.0.0/15：
 #   - 流量仍按域名走 Clash 规则（anthropic.com / claude.ai → Claude住宅出口），不绕开你配置的线路；
 #   - 域名白名单保留防护，别的域名解析到保留段仍会被拦。
-# 接 Jira / GitLab 时再往里加（如 *.atlassian.net、公司 GitLab 域名）。
+# Jira（*.atlassian.net）已放行；接公司 GitLab 时再把它的域名加进来。
 outbound:
   allowedHosts:
     - api.anthropic.com
     - console.anthropic.com
+    - "*.atlassian.net"
